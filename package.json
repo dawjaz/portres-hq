@@ -1,0 +1,13 @@
+{
+  "name": "portres-hq",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PorTres HQ: dashboard social mediów portresgame (hq.portresgame.com)",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "DEMO_DATA=1 DATA_DIR=./data node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "collect": "node --disable-warning=ExperimentalWarning src/collect.js"
+  }
+}
