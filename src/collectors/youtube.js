@@ -33,6 +33,7 @@ async function call(endpoint, params, key, fetchImpl) {
     const reason = body?.error?.errors?.[0]?.reason || "";
     const err = new Error(`YouTube ${endpoint}: HTTP ${res.status} ${body?.error?.message || ""}`.trim());
     err.reason = reason;
+    err.status = res.status;
     throw err;
   }
   return body;
@@ -58,7 +59,14 @@ export async function collect(env, ctx, fetchImpl = globalThis.fetch) {
   const ids = [];
   let pageToken;
   while (uploads && ids.length < maxVideos) {
-    const pl = await call("playlistItems", { part: "contentDetails", playlistId: uploads, maxResults: 50, pageToken }, key, fetchImpl);
+    let pl;
+    try {
+      pl = await call("playlistItems", { part: "contentDetails", playlistId: uploads, maxResults: 50, pageToken }, key, fetchImpl);
+    } catch (e) {
+      // Kanał bez żadnego filmu nie ma jeszcze playlisty „uploads” (YouTube zwraca 404).
+      if (e.status === 404 || e.reason === "playlistNotFound") { warnings.push("kanał nie ma jeszcze filmów"); break; }
+      throw e;
+    }
     for (const it of pl.items || []) ids.push(it.contentDetails.videoId);
     pageToken = pl.nextPageToken;
     if (!pageToken) break;

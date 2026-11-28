@@ -1,6 +1,6 @@
 {
   "name": "portres-hq",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "PorTres HQ: dashboard social mediów portresgame (hq.portresgame.com)",
   "type": "module",

@@ -59,6 +59,22 @@ test("kolejny odczyt tego samego dnia liczy przyrost od pierwszego", async () =>
   assert.equal(db.prepare("SELECT likes FROM posts WHERE id = 'yt:v1'").get().likes, 44);
 });
 
+test("kanał bez filmów: 404 na playlistItems nie jest błędem", async () => {
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const ep = new URL(url).pathname.split("/").pop();
+    if (ep === "playlistItems") return { ok: false, status: 404, json: async () => ({ error: { message: "The playlist identified with the request's playlistId parameter cannot be found.", errors: [{ reason: "playlistNotFound" }] } }) };
+    if (ep === "commentThreads") return { ok: true, status: 200, json: async () => ({ items: [] }) };
+    return orig(url);
+  };
+  state.subs = 1;
+  const r = await runCollectors(env, { log() {}, error() {} });
+  globalThis.fetch = orig;
+  assert.ok(r[0].ok, r[0].message);
+  assert.match(r[0].message, /nie ma jeszcze filmów/);
+  assert.equal(db.prepare("SELECT followers FROM daily_stats WHERE platform = 'yt'").get().followers, 1);
+});
+
 test("brak klucza = kolektor pominięty", async () => {
   const r = await runCollectors({}, { log() {}, error() {} });
   assert.equal(r.length, 0);
