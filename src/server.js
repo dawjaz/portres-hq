@@ -2,15 +2,13 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
-import { timingSafeEqual } from "node:crypto";
 import { db, migrate, PLATFORMS } from "./db.js";
 import { ensureDemoFresh, clearDemo } from "./demo.js";
 import { runCollectors } from "./runner.js";
+import { AUTH_ENABLED, isLoggedIn, sessionCookie, logoutCookie, checkCredentials, clientIp, tooManyAttempts, recordFail, clearFails, loginPage } from "./auth.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const DEMO = process.env.DEMO_DATA === "1";
-const USER = process.env.HQ_USER || "";
-const PASS = process.env.HQ_PASSWORD || "";
 const PUBLIC_DIR = new URL("../public/", import.meta.url).pathname;
 
 migrate();
@@ -30,7 +28,7 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "X-Robots-Tag": "noindex, nofollow",
-  "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 
 function send(res, status, body, type = "application/json; charset=utf-8", extra = {}) {
@@ -39,18 +37,16 @@ function send(res, status, body, type = "application/json; charset=utf-8", extra
   res.end(data);
 }
 
-function safeEqual(a, b) {
-  const ab = Buffer.from(a), bb = Buffer.from(b);
-  return ab.length === bb.length && timingSafeEqual(ab, bb);
+function readBody(req, limit = 4096) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.setEncoding("utf8");
+    req.on("data", c => { data += c; if (data.length > limit) { reject(new Error("too large")); req.destroy(); } });
+    req.on("end", () => resolve(data));
+    req.on("error", reject);
+  });
 }
-// Opcjonalna dodatkowa bramka (HQ_USER + HQ_PASSWORD), zanim stanie Cloudflare Access.
-function authorized(req) {
-  if (!USER || !PASS) return true;
-  const h = req.headers.authorization || "";
-  if (!h.startsWith("Basic ")) return false;
-  const [u, ...rest] = Buffer.from(h.slice(6), "base64").toString().split(":");
-  return safeEqual(u, USER) & safeEqual(rest.join(":"), PASS) ? true : false;
-}
+const redirect = (res, to, extra = {}) => { res.writeHead(303, { Location: to, "Cache-Control": "no-store", ...SECURITY_HEADERS, ...extra }); res.end(); };
 
 const clampDays = v => Math.min(400, Math.max(1, Number.parseInt(v, 10) || 90));
 const sinceDay = days => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" }).format(new Date(Date.now() - (days - 1) * 86400000));
@@ -73,7 +69,27 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/healthz") return send(res, 200, "ok", "text/plain");
-    if (!authorized(req)) return send(res, 401, "Wymagane logowanie", "text/plain; charset=utf-8", { "WWW-Authenticate": 'Basic realm="PorTres HQ", charset="UTF-8"' });
+
+    // Logowanie (formularz + ciasteczko sesji); wyłączone, gdy brak HQ_USER/HQ_PASSWORD.
+    if (url.pathname === "/login") {
+      if (!AUTH_ENABLED || (req.method === "GET" && isLoggedIn(req))) return redirect(res, "/");
+      if (req.method === "GET") return send(res, 200, loginPage(), "text/html; charset=utf-8");
+      if (req.method !== "POST") return send(res, 405, "Method not allowed", "text/plain");
+      const ip = clientIp(req);
+      if (tooManyAttempts(ip)) return send(res, 429, loginPage("Za dużo prób. Spróbuj za 15 minut."), "text/html; charset=utf-8");
+      const form = new URLSearchParams(await readBody(req).catch(() => ""));
+      if (!checkCredentials(form.get("username") || "", form.get("password") || "")) {
+        recordFail(ip);
+        return send(res, 401, loginPage("Zły login lub hasło."), "text/html; charset=utf-8");
+      }
+      clearFails(ip);
+      return redirect(res, "/", { "Set-Cookie": sessionCookie() });
+    }
+    if (url.pathname === "/logout") return redirect(res, AUTH_ENABLED ? "/login" : "/", { "Set-Cookie": logoutCookie() });
+    if (!isLoggedIn(req)) {
+      if (url.pathname.startsWith("/api/")) return send(res, 401, { error: "login required" });
+      return redirect(res, "/login");
+    }
 
     if (url.pathname.startsWith("/api/")) {
       if (DEMO) ensureDemoFresh();
@@ -102,5 +118,5 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`PorTres HQ na porcie ${PORT}${DEMO ? " (DEMO_DATA)" : ""}${USER && PASS ? " (hasło włączone)" : ""}`));
+server.listen(PORT, () => console.log(`PorTres HQ na porcie ${PORT}${DEMO ? " (DEMO_DATA)" : ""}${AUTH_ENABLED ? " (logowanie włączone)" : ""}`));
 for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => server.close(() => { db.close(); process.exit(0); }));

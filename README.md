@@ -43,7 +43,8 @@ Dockerfile               obraz dla Coolify
 | `YT_API_KEY` | | klucz YouTube Data API v3 (ograniczony do tego API i IP serwera) |
 | `YT_HANDLE` lub `YT_CHANNEL_ID` | | kanał, np. `@portresgame` albo `UC...` |
 | `YT_MAX_VIDEOS` | `200` | ile ostatnich filmów odczytywać |
-| `HQ_USER`, `HQ_PASSWORD` | (puste) | opcjonalne logowanie (Basic Auth), dopóki nie stoi Cloudflare Access |
+| `HQ_USER`, `HQ_PASSWORD` | (puste) | logowanie formularzem (`/login`), sesja w ciasteczku; bez nich HQ jest otwarte. Zmiana hasła wylogowuje wszystkie urządzenia |
+| `HQ_SESSION_DAYS` | `90` | jak długo urządzenie pozostaje zalogowane |
 | tokeny pozostałych serwisów | | Instagram, X, TikTok: kolejne kroki Etapu 3 (tylko w Coolify, nigdy w repo) |
 
 ## Lokalnie
@@ -62,8 +63,10 @@ npm run dev        # http://localhost:3000, dane przykładowe
 4. **Ports Exposes: `3000`** (sprawdź, domyślna wartość potrafi być inna).
 5. Domains: `https://hq.portresgame.com`.
 6. **Persistent Storage** → Add → Volume, Destination Path **`/data`**.
-7. Environment Variables: `DEMO_DATA=1`, `HQ_USER=...`, `HQ_PASSWORD=...` (długie hasło; zostaje do czasu Cloudflare Access).
-8. Deploy. Test: `https://hq.portresgame.com/healthz` → `ok`, potem strona główna (zapyta o login).
+7. Environment Variables: `DEMO_DATA=1`, `HQ_USER=...`, `HQ_PASSWORD=...` (długie hasło; zapisz je w menedżerze haseł).
+8. Deploy. Test: `https://hq.portresgame.com/healthz` → `ok`, potem strona główna (przekieruje na `/login`).
+
+Bez Cloudflare Access (decyzja 28.11): HQ chroni własne logowanie (limit 10 nieudanych prób na 15 min z jednego IP).
 
 ## Kolektory
 
