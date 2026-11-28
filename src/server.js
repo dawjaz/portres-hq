@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { db, migrate, PLATFORMS } from "./db.js";
-import { ensureDemoFresh } from "./demo.js";
+import { ensureDemoFresh, clearDemo } from "./demo.js";
+import { runCollectors } from "./runner.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const DEMO = process.env.DEMO_DATA === "1";
@@ -14,6 +15,15 @@ const PUBLIC_DIR = new URL("../public/", import.meta.url).pathname;
 
 migrate();
 if (DEMO) ensureDemoFresh();
+else if (clearDemo()) console.log("Usunięto dane przykładowe (DEMO_DATA wyłączone).");
+
+// Kolektory w tle: 20 s po starcie, potem co COLLECT_EVERY_HOURS (domyślnie 6, 0 = wyłączone).
+const EVERY_H = Number(process.env.COLLECT_EVERY_HOURS ?? 6);
+if (!DEMO && EVERY_H > 0) {
+  const tick = () => runCollectors().catch(e => console.error("Kolektory:", e));
+  setTimeout(tick, 20000).unref();
+  setInterval(tick, EVERY_H * 3600000).unref();
+}
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json" };
 const SECURITY_HEADERS = {
@@ -50,7 +60,9 @@ const api = {
     const runs = db.prepare(`SELECT platform, MAX(finished_at) AS last_ok FROM collector_runs WHERE ok = 1 GROUP BY platform`).all();
     const errors = db.prepare(`SELECT platform, finished_at, message FROM collector_runs WHERE ok = 0 AND id IN (SELECT MAX(id) FROM collector_runs GROUP BY platform)`).all();
     const lastSync = runs.reduce((m, r) => Math.max(m, r.last_ok || 0), 0) || null;
-    return { demo: DEMO, platforms: PLATFORMS, lastSync, runs, errors };
+    // serwisy, dla których są już jakiekolwiek dane (front pokazuje tylko je)
+    const active = db.prepare("SELECT DISTINCT platform FROM daily_stats").all().map(r => r.platform);
+    return { demo: DEMO, platforms: PLATFORMS, active, lastSync, runs, errors };
   },
   "GET /api/stats": (q) => db.prepare(`SELECT platform, day, followers, views, likes, comments, shares FROM daily_stats WHERE day >= ? ORDER BY day`).all(sinceDay(clampDays(q.get("days")))),
   "GET /api/posts": (q) => db.prepare(`SELECT id, platform, title, published_at, url, views, likes, comments, shares FROM posts WHERE published_at >= ? ORDER BY published_at`).all(Date.now() - clampDays(q.get("days")) * 86400000),

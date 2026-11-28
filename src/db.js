@@ -106,3 +106,14 @@ export function setMeta(key, value) {
 export function warsawDay(ts = Date.now()) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" }).format(new Date(ts));
 }
+
+// Północ (początek dnia) w strefie Europe/Warsaw dla danej chwili, jako ms od epoki.
+export function warsawDayStart(ts = Date.now()) {
+  const day = warsawDay(ts);
+  const probe = Date.parse(day + "T12:00:00Z");
+  const off = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Warsaw", timeZoneName: "longOffset" })
+    .formatToParts(new Date(probe)).find(p => p.type === "timeZoneName").value; // np. "GMT+01:00"
+  const m = off.match(/GMT([+-])(\d{2}):(\d{2})/);
+  const mins = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+  return Date.parse(day + "T00:00:00Z") - mins * 60000;
+}

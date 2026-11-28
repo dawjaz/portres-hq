@@ -358,6 +358,7 @@ const PLATFORMS = [
     src: "Pay-per-use, Owned Reads (ok. 0,001 USD za zasób). Wzmianki droższe, z limitem wydatków." },
 ];
 const PBY = Object.fromEntries(PLATFORMS.map(p => [p.key, p]));
+const ALL_PLATFORMS = PLATFORMS.slice();
 const color = k => getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim();
 
 /* ---------- Dane z API HQ ---------- */
@@ -377,6 +378,11 @@ async function loadData() {
     getJSON("/api/meta"), getJSON("/api/stats?days=" + NDAYS), getJSON("/api/posts?days=" + NDAYS), getJSON("/api/activity"),
   ]);
   META = meta; NOW = Date.now();
+  // pokazuj tylko serwisy, które mają już dane (np. na start sam YouTube)
+  if (meta.active && meta.active.length) {
+    const keep = ALL_PLATFORMS.filter(p => meta.active.includes(p.key));
+    PLATFORMS.splice(0, PLATFORMS.length, ...keep);
+  }
   TODAY = new Date(); TODAY.setHours(0, 0, 0, 0);
   DATES = Array.from({ length: NDAYS }, (_, i) => new Date(TODAY.getTime() - (NDAYS - 1 - i) * DAY));
   const byKey = new Map(stats.map(r => [r.platform + "|" + r.day, r]));
@@ -860,6 +866,13 @@ async function init() {
   document.getElementById("syncInfo").textContent = META.lastSync
     ? "Synchronizacja: " + new Date(META.lastSync).toLocaleString("pl-PL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
     : "Kolektory jeszcze nie działają";
+  if (META.errors && META.errors.length) {
+    const names = META.errors.map(e => (PBY[e.platform] || { name: e.platform }).name).join(", ");
+    const info = document.getElementById("syncInfo");
+    info.textContent += " · błąd: " + names;
+    info.title = META.errors.map(e => e.platform + ": " + e.message).join("\n");
+    info.style.color = "var(--down)";
+  }
   updateBadge();
   route(false);
 }

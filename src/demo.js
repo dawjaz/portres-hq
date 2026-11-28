@@ -122,3 +122,13 @@ export function seedDemo(now = Date.now()) {
 export function ensureDemoFresh() {
   if (getMeta("demo_day") !== warsawDay()) seedDemo();
 }
+
+// Po wyłączeniu DEMO_DATA: usuń dane przykładowe, żeby nie mieszały się z prawdziwymi.
+export function clearDemo() {
+  if (!getMeta("demo_day")) return false;
+  db.exec(`BEGIN;
+    DELETE FROM daily_stats; DELETE FROM posts WHERE id LIKE '%:demo-%'; DELETE FROM activity WHERE id LIKE '%:demo-%';
+    DELETE FROM collector_runs WHERE message = 'demo'; DELETE FROM meta WHERE key = 'demo_day';
+    COMMIT;`);
+  return true;
+}

@@ -14,8 +14,10 @@ public/index.html        front (Przegląd, Statystyki, Aktywność)
 src/server.js            serwer HTTP + API
 src/db.js                baza, migracje
 src/demo.js              dane przykładowe (DEMO_DATA=1)
-src/collect.js           uruchamianie kolektorów (npm run collect)
-src/collectors/*.js      kolektory serwisów (Etap 3)
+src/runner.js            uruchamianie kolektorów + zapis do bazy
+src/collect.js           ręczne uruchomienie (npm run collect)
+src/collectors/*.js      kolektory serwisów (youtube.js gotowy)
+test/                    testy (npm test)
 Dockerfile               obraz dla Coolify
 ```
 
@@ -36,9 +38,13 @@ Dockerfile               obraz dla Coolify
 |---|---|---|
 | `PORT` | `3000` | port aplikacji |
 | `DATA_DIR` | `/data` (w obrazie) | katalog bazy |
-| `DEMO_DATA` | (puste) | `1` = dane przykładowe, odświeżane raz na dobę; kolektory wyłączone |
+| `DEMO_DATA` | (puste) | `1` = dane przykładowe, odświeżane raz na dobę; kolektory wyłączone. Po usunięciu zmiennej dane przykładowe są kasowane przy starcie |
+| `COLLECT_EVERY_HOURS` | `6` | co ile godzin serwer uruchamia kolektory (pierwszy raz 20 s po starcie); `0` = wyłączone |
+| `YT_API_KEY` | | klucz YouTube Data API v3 (ograniczony do tego API i IP serwera) |
+| `YT_HANDLE` lub `YT_CHANNEL_ID` | | kanał, np. `@portresgame` albo `UC...` |
+| `YT_MAX_VIDEOS` | `200` | ile ostatnich filmów odczytywać |
 | `HQ_USER`, `HQ_PASSWORD` | (puste) | opcjonalne logowanie (Basic Auth), dopóki nie stoi Cloudflare Access |
-| tokeny API serwisów | | dojdą w Etapie 3 (tylko w Coolify, nigdy w repo) |
+| tokeny pozostałych serwisów | | Instagram, X, TikTok: kolejne kroki Etapu 3 (tylko w Coolify, nigdy w repo) |
 
 ## Lokalnie
 
@@ -59,7 +65,15 @@ npm run dev        # http://localhost:3000, dane przykładowe
 7. Environment Variables: `DEMO_DATA=1`, `HQ_USER=...`, `HQ_PASSWORD=...` (długie hasło; zostaje do czasu Cloudflare Access).
 8. Deploy. Test: `https://hq.portresgame.com/healthz` → `ok`, potem strona główna (zapyta o login).
 
-Kolektory (Etap 3): Coolify → aplikacja → **Scheduled Tasks** → `npm run collect`, co 6 h (`0 */6 * * *`).
+## Kolektory
+
+Serwer sam uruchamia skonfigurowane kolektory (20 s po starcie, potem co `COLLECT_EVERY_HOURS`). Ręcznie: Coolify → aplikacja → Terminal → `npm run collect`.
+Status i błędy: `/api/meta` oraz nagłówek HQ („Synchronizacja: …”, na czerwono przy błędzie).
+
+### YouTube
+1. Google Cloud → projekt → włącz **YouTube Data API v3** → Credentials → **API key**; ogranicz klucz do tego API i do IP serwera `77.216.141.115`.
+2. Coolify → zmienne: `YT_API_KEY`, `YT_HANDLE=@portresgame`; **usuń `DEMO_DATA`** → Redeploy.
+3. Ograniczenia klucza (bez OAuth): liczba subskrybentów zaokrąglana przez YouTube do 3 cyfr znaczących; wyświetlenia dnia = przyrost łącznych wyświetleń kanału od północy; brak udostępnień. Historia zaczyna się od pierwszego odczytu (YouTube nie oddaje wstecznej historii subskrybentów).
 
 ## Etapy
 
