@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { db, migrate, PLATFORMS } from "./db.js";
 import { ensureDemoFresh, clearDemo } from "./demo.js";
-import { runCollectors } from "./runner.js";
+import { runCollectors, collectorStatus } from "./runner.js";
 import { AUTH_ENABLED, isLoggedIn, sessionCookie, logoutCookie, checkCredentials, clientIp, tooManyAttempts, recordFail, clearFails, loginPage } from "./auth.js";
 
 const PORT = Number(process.env.PORT || 3000);
@@ -17,6 +17,8 @@ else if (clearDemo()) console.log("Usunięto dane przykładowe (DEMO_DATA wyłą
 
 // Kolektory w tle: 20 s po starcie, potem co COLLECT_EVERY_HOURS (domyślnie 6, 0 = wyłączone).
 const EVERY_H = Number(process.env.COLLECT_EVERY_HOURS ?? 6);
+const COLLECTORS = await collectorStatus();
+console.log("Kolektory:", COLLECTORS.map(c => `${c.platform}=${c.configured ? "OK" : "brak " + c.missing.join(", ")}`).join("; ") || "brak");
 if (!DEMO && EVERY_H > 0) {
   const tick = () => runCollectors().catch(e => console.error("Kolektory:", e));
   setTimeout(tick, 20000).unref();
@@ -58,7 +60,7 @@ const api = {
     const lastSync = runs.reduce((m, r) => Math.max(m, r.last_ok || 0), 0) || null;
     // serwisy, dla których są już jakiekolwiek dane (front pokazuje tylko je)
     const active = db.prepare("SELECT DISTINCT platform FROM daily_stats").all().map(r => r.platform);
-    return { demo: DEMO, platforms: PLATFORMS, active, lastSync, runs, errors };
+    return { demo: DEMO, auth: AUTH_ENABLED, platforms: PLATFORMS, active, lastSync, collectors: COLLECTORS, runs, errors };
   },
   "GET /api/stats": (q) => db.prepare(`SELECT platform, day, followers, views, likes, comments, shares FROM daily_stats WHERE day >= ? ORDER BY day`).all(sinceDay(clampDays(q.get("days")))),
   "GET /api/posts": (q) => db.prepare(`SELECT id, platform, title, published_at, url, views, likes, comments, shares FROM posts WHERE published_at >= ? ORDER BY published_at`).all(Date.now() - clampDays(q.get("days")) * 86400000),

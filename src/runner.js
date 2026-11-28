@@ -19,6 +19,17 @@ import { db, warsawDay, warsawDayStart } from "./db.js";
 
 let running = false;
 
+// Stan konfiguracji kolektorów (bez wartości zmiennych) do /api/meta.
+export async function collectorStatus(env = process.env) {
+  const dir = new URL("./collectors/", import.meta.url);
+  const out = [];
+  for (const f of readdirSync(dir).filter(f => f.endsWith(".js") && !f.startsWith("_")).sort()) {
+    const mod = await import(new URL(f, dir));
+    out.push({ platform: mod.platform, configured: Boolean(mod.enabled?.(env)), missing: mod.missing ? mod.missing(env) : [] });
+  }
+  return out;
+}
+
 export async function runCollectors(env = process.env, log = console) {
   if (running) { log.log("Kolektory już działają, pomijam."); return []; }
   running = true;

@@ -13,7 +13,14 @@ export const platform = "yt";
 const API = "https://www.googleapis.com/youtube/v3/";
 
 export function enabled(env) {
-  return Boolean(env.YT_API_KEY && (env.YT_HANDLE || env.YT_CHANNEL_ID));
+  return missing(env).length === 0;
+}
+// Których zmiennych brakuje (do diagnostyki w /api/meta; bez wartości).
+export function missing(env) {
+  const m = [];
+  if (!env.YT_API_KEY) m.push("YT_API_KEY");
+  if (!env.YT_HANDLE && !env.YT_CHANNEL_ID) m.push("YT_HANDLE");
+  return m;
 }
 
 async function call(endpoint, params, key, fetchImpl) {
