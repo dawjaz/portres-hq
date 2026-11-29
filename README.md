@@ -50,6 +50,10 @@ Dockerfile               obraz dla Coolify
 | `TT_REDIRECT_URI` | `https://hq.portresgame.com/connect/tiktok/callback` | adres powrotu z logowania TikTok (musi być wpisany w Login Kit) |
 | `TT_MAX_VIDEOS` | `100` | ile ostatnich filmów odczytywać |
 | `TT_ALLOW_ACCOUNT_CHANGE` | | `1` pozwala podłączyć inne konto TikTok niż wcześniej |
+| `X_API_KEY` / `X_API_SECRET` | | Consumer Keys aplikacji z console.x.com |
+| `X_ACCESS_TOKEN` / `X_ACCESS_SECRET` | | Access Token i Secret konta portresgame (właściciela aplikacji) |
+| `X_MAX_POSTS` | `50` | ile ostatnich postów odczytywać (5–100) |
+| `X_MENTIONS` | `1` | `0` wyłącza pobieranie wzmianek |
 | `HQ_USER`, `HQ_PASSWORD` | (puste) | logowanie formularzem (`/login`), sesja w ciasteczku; bez nich HQ jest otwarte. Zmiana hasła wylogowuje wszystkie urządzenia |
 | `HQ_SESSION_DAYS` | `90` | jak długo urządzenie pozostaje zalogowane |
 | tokeny pozostałych serwisów | | Instagram, X, TikTok: kolejne kroki Etapu 3 (tylko w Coolify, nigdy w repo) |
@@ -101,6 +105,13 @@ Status i błędy: `/api/meta` oraz nagłówek HQ („Synchronizacja: …”, na 
 4. Skopiuj **Client key** i **Client secret** sandboxa → Coolify `TT_CLIENT_KEY`, `TT_CLIENT_SECRET` → Redeploy.
 5. W HQ kliknij **Połącz TikTok** w nagłówku (albo wejdź na `/connect/tiktok`), zaloguj się jako portresgame i zatwierdź. Tokeny trafiają do bazy; access token (24 h) odświeża się sam, połączenie trzeba odnowić raz na rok (HQ ostrzeże 14 dni wcześniej). Inne konto niż wcześniej jest odrzucane.
 6. Dane: obserwujący, filmy (wyświetlenia, polubienia, komentarze, udostępnienia), przyrosty dnia z sum filmów. Komentarzy Display API nie udostępnia.
+
+### X
+1. console.x.com → zaloguj się **kontem portresgame** (właściciel aplikacji = konto, którego dane czytamy; tylko wtedy odczyty liczą się jako tanie „Owned Reads”, 0,001 USD za zasób).
+2. Utwórz aplikację → **Keys and tokens**: skopiuj **API Key i Secret** (Consumer Keys) oraz wygeneruj **Access Token i Secret**. Uprawnienie aplikacji „Read” wystarcza.
+3. Billing: kup kredyty i ustaw **limit wydatków** na cykl (np. 5 USD). Przy 50 postach i kilku wzmiankach koszt to ok. 0,03–0,10 USD dziennie (zasoby deduplikowane w dobie UTC).
+4. Coolify → `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_SECRET` → Redeploy.
+5. Dane: obserwujący, posty (wyświetlenia, polubienia, odpowiedzi, reposty+cytaty), wzmianki i odpowiedzi w Aktywności (tylko nowe, od ostatniego odczytu). Uwierzytelnienie OAuth 1.0a, bez logowania w przeglądarce.
 
 ## Etapy
 
