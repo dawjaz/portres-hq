@@ -83,10 +83,12 @@ Status i błędy: `/api/meta` oraz nagłówek HQ („Synchronizacja: …”, na 
 
 ### Instagram
 1. Konto Instagram profesjonalne (Twórca lub Firma).
-2. developers.facebook.com → Create app → use case **Manage messaging & content on Instagram** → Customize → **API setup with Instagram login**; uprawnienia `instagram_business_basic`, `instagram_business_manage_insights`, `instagram_business_manage_comments`.
-3. **Generate access tokens → Add account** (konto portresgame) → **Generate token**. Token ważny 60 dni; HQ odświeża go co `IG_REFRESH_DAYS` dni i trzyma odświeżony w bazie. Nowy token wpisany w Coolify zastępuje zapisany.
-4. Coolify → `IG_ACCESS_TOKEN` → Redeploy. Aplikacja Meta może zostać w trybie deweloperskim.
-5. Dane: obserwujący, posty (polubienia, komentarze, wyświetlenia i udostępnienia z insights), komentarze w Aktywności, wyświetlenia konta od północy (`views`, `metric_type=total_value`). Część metryk Meta ukrywa przy małej liczbie obserwujących.
+2. developers.facebook.com (logowanie własnym kontem Facebook) → Create app → use case **Manage messaging & content on Instagram** → Customize → **API setup with Unified login** (aplikacja musi należeć do business portfolio).
+3. *Configure your app*: Create new configuration → Use this configuration (z uprawnieniami do komentarzy i insights), redirect URL `https://hq.portresgame.com/` → Save.
+4. *Generate access tokens*: zaproś konto portresgame jako Instagram Tester, zaakceptuj na instagram.com (Ustawienia → Aplikacje i witryny → Zaproszenia testerów) → **Generate token** (pokazuje się raz). Webhooks i App Review niepotrzebne.
+5. Coolify → `IG_ACCESS_TOKEN` → Redeploy.
+6. Kolektor rozpoznaje token sam: `EAA…` = Unified (graph.facebook.com, konto z `/me/assigned_instagram_accounts` albo `IG_USER_ID`), `IG…` = starszy Instagram Login (graph.instagram.com, token 60 dni odświeżany automatycznie co `IG_REFRESH_DAYS`). `IG_API=facebook|instagram` wymusza tryb.
+7. Dane: obserwujący, posty (polubienia, komentarze, wyświetlenia i udostępnienia z insights), komentarze w Aktywności, wyświetlenia konta od północy. Część metryk Meta ukrywa przy małej liczbie obserwujących.
 
 ## Etapy
 

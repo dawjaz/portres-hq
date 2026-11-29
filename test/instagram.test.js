@@ -97,3 +97,26 @@ test("runner zapisuje stan kolektora w bazie", async () => {
   assert.match(getMeta("state:ig"), /TOKEN-1/);
   assert.equal(db.prepare("SELECT followers FROM daily_stats WHERE platform = 'ig'").get().followers, 42);
 });
+
+test("Unified Login: token EAA → graph.facebook.com, konto z assigned_instagram_accounts, bez odświeżania", async () => {
+  state = {};
+  const seen = [];
+  const json = b => ({ ok: true, status: 200, json: async () => b });
+  const api = async (url) => {
+    const u = new URL(url); const p = u.pathname; seen.push({ host: u.host, p });
+    if (p === "/v26.0/me/assigned_instagram_accounts") return json({ data: [{ id: "1784100", username: "portresgame" }] });
+    if (p === "/v26.0/1784100") return json({ id: "1784100", username: "portresgame", followers_count: 5, media_count: 0 });
+    if (p === "/v26.0/1784100/media") return json({ data: [] });
+    if (p === "/v26.0/1784100/insights") return json({ data: [{ name: "views", total_value: { value: 12 } }] });
+    return { ok: false, status: 404, json: async () => ({ error: { message: "unknown " + p } }) };
+  };
+  const fbEnv = { IG_ACCESS_TOKEN: "EAAtest" };
+  const out = await ig.collect(fbEnv, ctxFor(Date.parse("2026-12-10T12:00:00Z")), api);
+  assert.equal(out.followers, 5); assert.equal(out.day.views, 12); assert.equal(out.raw.mode, "facebook");
+  assert.ok(seen.every(s => s.host === "graph.facebook.com"));
+  assert.equal(state.igId, "1784100");
+  seen.length = 0;
+  await ig.collect(fbEnv, ctxFor(Date.parse("2026-12-20T12:00:00Z")), api);
+  assert.ok(!seen.some(s => s.p.includes("assigned_instagram_accounts")), "id konta zapamiętane");
+  assert.ok(!seen.some(s => s.p.includes("refresh_access_token")), "token Unified nie jest odświeżany");
+});

@@ -1,9 +1,10 @@
-// Kolektor Instagrama: Instagram API with Instagram Login (graph.instagram.com), konto profesjonalne.
-// Zmienna: IG_ACCESS_TOKEN — długoterminowy token z panelu Meta (Generate token), ważny 60 dni.
-// Uprawnienia: instagram_business_basic, instagram_business_manage_insights, instagram_business_manage_comments.
-//
-// Token odświeżamy sami (co IG_REFRESH_DAYS, domyślnie 3 dni) i trzymamy w bazie (stan kolektora),
-// więc zmienna w Coolify może zostać ta sama. Nowa wartość IG_ACCESS_TOKEN w Coolify zastępuje zapisany token.
+// Kolektor Instagrama, konto profesjonalne. Dwa rodzaje tokenu (rozpoznawane automatycznie):
+// - Unified Login (token „EAA…”, panel Meta → API setup with Unified login → Generate token):
+//   host graph.facebook.com, konto z /me/assigned_instagram_accounts (albo IG_USER_ID), bez odświeżania.
+//   Uprawnienia: instagram_basic, instagram_manage_insights, instagram_manage_comments.
+// - Instagram Login (token „IG…”, starsze aplikacje): host graph.instagram.com, /me, token 60 dni —
+//   odświeżamy sami (co IG_REFRESH_DAYS, domyślnie 3 dni) i trzymamy w bazie (stan kolektora).
+// Zmienna: IG_ACCESS_TOKEN. Nowa wartość w Coolify zastępuje zapisany token. IG_API=facebook|instagram wymusza tryb.
 //
 // Dane:
 // - obserwujący i liczba postów: /me?fields=followers_count,media_count,username
@@ -15,8 +16,14 @@ import { createHash } from "node:crypto";
 
 export const platform = "ig";
 
-const API = "https://graph.instagram.com/";
-const VERSION = "v25.0";
+const HOSTS = {
+  instagram: { api: "https://graph.instagram.com/", version: "v25.0" },
+  facebook: { api: "https://graph.facebook.com/", version: "v26.0" },
+};
+export function apiMode(env) {
+  if (env.IG_API === "facebook" || env.IG_API === "instagram") return env.IG_API;
+  return String(env.IG_ACCESS_TOKEN || "").startsWith("EAA") ? "facebook" : "instagram";
+}
 
 export function enabled(env) {
   return missing(env).length === 0;
@@ -27,8 +34,9 @@ export function missing(env) {
 
 class IgError extends Error {}
 
-async function call(path, params, token, fetchImpl, { versioned = true } = {}) {
-  const url = new URL((versioned ? VERSION + "/" : "") + path, API);
+async function call(path, params, token, fetchImpl, { versioned = true, mode = "instagram" } = {}) {
+  const h = HOSTS[mode];
+  const url = new URL((versioned ? h.version + "/" : "") + path, h.api);
   for (const [k, v] of Object.entries(params || {})) if (v != null) url.searchParams.set(k, String(v));
   url.searchParams.set("access_token", token);
   const res = await fetchImpl(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
@@ -55,7 +63,7 @@ async function currentToken(env, ctx, fetchImpl, warnings) {
     ctx.setState(st);
   }
   const every = Math.max(1, Number(env.IG_REFRESH_DAYS) || 3) * DAY;
-  if (ctx.now - Math.max(st.lastRefresh, st.lastAttempt) >= every) {
+  if (apiMode(env) === "instagram" && ctx.now - Math.max(st.lastRefresh, st.lastAttempt) >= every) {
     st.lastAttempt = ctx.now;
     try {
       const r = await call("refresh_access_token", { grant_type: "ig_refresh_token" }, st.token, fetchImpl, { versioned: false });
@@ -84,14 +92,29 @@ const metricValue = (data, name) => {
 export async function collect(env, ctx, fetchImpl = globalThis.fetch) {
   const warnings = [];
   const token = await currentToken(env, ctx, fetchImpl, warnings);
+  const mode = apiMode(env);
+  const api = (path, params) => call(path, params, token, fetchImpl, { mode });
   const maxMedia = Math.min(200, Number(env.IG_MAX_MEDIA) || 50);
   const insightsMedia = Math.min(maxMedia, Number(env.IG_INSIGHTS_MEDIA) || 25);
   const commentsMedia = Math.min(maxMedia, Number(env.IG_COMMENTS_MEDIA) || 10);
 
   // 1. Profil
-  let me;
+  let me, igId = "me";
   try {
-    me = await call("me", { fields: "user_id,username,followers_count,follows_count,media_count" }, token, fetchImpl);
+    if (mode === "facebook") {
+      igId = env.IG_USER_ID || ctx.getState().igId;
+      if (!igId) {
+        const acc = await api("me/assigned_instagram_accounts", { fields: "id,username" });
+        const list = acc.data || [];
+        if (!list.length) throw new IgError("Token nie ma przypisanego konta Instagram (assigned_instagram_accounts puste). Sprawdź, czy konto zaakceptowało zaproszenie testera, i wygeneruj token ponownie.");
+        if (list.length > 1) warnings.push(`token ma ${list.length} konta Instagram, biorę pierwsze (ustaw IG_USER_ID, żeby wybrać)`);
+        igId = list[0].id;
+        ctx.setState({ ...ctx.getState(), igId });
+      }
+      me = await api(igId, { fields: "id,username,followers_count,follows_count,media_count" });
+    } else {
+      me = await api("me", { fields: "user_id,username,followers_count,follows_count,media_count" });
+    }
   } catch (e) {
     if (e.code === 190) throw new IgError("Token Instagrama jest nieważny lub wygasł. Wygeneruj nowy w panelu Meta (Generate token) i wpisz w IG_ACCESS_TOKEN.");
     throw e;
@@ -102,7 +125,7 @@ export async function collect(env, ctx, fetchImpl = globalThis.fetch) {
   const media = [];
   let after;
   while (media.length < maxMedia) {
-    const page = await call("me/media", { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count", limit: 50, after }, token, fetchImpl);
+    const page = await api(igId + "/media", { fields: "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count", limit: 50, after });
     media.push(...(page.data || []));
     after = page.paging?.cursors?.after;
     if (!page.paging?.next || !after) break;
@@ -117,7 +140,7 @@ export async function collect(env, ctx, fetchImpl = globalThis.fetch) {
     if (i < insightsMedia) {
       try {
         const metrics = m.media_product_type === "STORY" ? "views" : "views,shares";
-        const ins = await call(`${m.id}/insights`, { metric: metrics }, token, fetchImpl);
+        const ins = await api(`${m.id}/insights`, { metric: metrics });
         views = metricValue(ins.data, "views") ?? 0;
         shares = metricValue(ins.data, "shares");
       } catch {
@@ -145,7 +168,7 @@ export async function collect(env, ctx, fetchImpl = globalThis.fetch) {
   for (const m of media.slice(0, commentsMedia)) {
     if (!Number(m.comments_count)) continue;
     try {
-      const cs = await call(`${m.id}/comments`, { fields: "id,text,username,timestamp", limit: 50 }, token, fetchImpl);
+      const cs = await api(`${m.id}/comments`, { fields: "id,text,username,timestamp", limit: 50 });
       for (const c of cs.data || []) {
         if (c.username && username && c.username.toLowerCase() === username.toLowerCase()) continue;
         activity.push({
@@ -162,15 +185,15 @@ export async function collect(env, ctx, fetchImpl = globalThis.fetch) {
       commentErrors++;
     }
   }
-  if (commentErrors) warnings.push(`komentarze niedostępne dla ${commentErrors} postów (uprawnienie instagram_business_manage_comments?)`);
+  if (commentErrors) warnings.push(`komentarze niedostępne dla ${commentErrors} postów (brak uprawnienia do komentarzy?)`);
 
   // 5. Wyświetlenia konta od północy
   let dayViews = null;
   try {
-    const ins = await call("me/insights", {
+    const ins = await api(igId + "/insights", {
       metric: "views", period: "day", metric_type: "total_value",
       since: Math.floor(ctx.dayStart / 1000), until: Math.floor(ctx.now / 1000),
-    }, token, fetchImpl);
+    });
     dayViews = metricValue(ins.data, "views");
   } catch (e) {
     warnings.push("wyświetlenia konta: " + e.message);
@@ -193,6 +216,6 @@ export async function collect(env, ctx, fetchImpl = globalThis.fetch) {
     posts,
     activity,
     warnings,
-    raw: { username, followers: me.followers_count, follows: me.follows_count, media_count: me.media_count, totals, dayViews },
+    raw: { mode, username, followers: me.followers_count, follows: me.follows_count, media_count: me.media_count, totals, dayViews },
   };
 }
