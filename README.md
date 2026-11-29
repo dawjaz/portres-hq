@@ -46,6 +46,10 @@ Dockerfile               obraz dla Coolify
 | `IG_ACCESS_TOKEN` | | token Instagrama z panelu Meta (Generate token); HQ sam go przedłuża |
 | `IG_REFRESH_DAYS` | `3` | co ile dni odświeżać token |
 | `IG_MAX_MEDIA` / `IG_INSIGHTS_MEDIA` / `IG_COMMENTS_MEDIA` | `50` / `25` / `10` | ile postów czytać / dla ilu pobierać wyświetlenia / spod ilu czytać komentarze |
+| `TT_CLIENT_KEY` / `TT_CLIENT_SECRET` | | klucze aplikacji (sandboxa) z TikTok for Developers |
+| `TT_REDIRECT_URI` | `https://hq.portresgame.com/connect/tiktok/callback` | adres powrotu z logowania TikTok (musi być wpisany w Login Kit) |
+| `TT_MAX_VIDEOS` | `100` | ile ostatnich filmów odczytywać |
+| `TT_ALLOW_ACCOUNT_CHANGE` | | `1` pozwala podłączyć inne konto TikTok niż wcześniej |
 | `HQ_USER`, `HQ_PASSWORD` | (puste) | logowanie formularzem (`/login`), sesja w ciasteczku; bez nich HQ jest otwarte. Zmiana hasła wylogowuje wszystkie urządzenia |
 | `HQ_SESSION_DAYS` | `90` | jak długo urządzenie pozostaje zalogowane |
 | tokeny pozostałych serwisów | | Instagram, X, TikTok: kolejne kroki Etapu 3 (tylko w Coolify, nigdy w repo) |
@@ -89,6 +93,14 @@ Status i błędy: `/api/meta` oraz nagłówek HQ („Synchronizacja: …”, na 
 5. Coolify → `IG_ACCESS_TOKEN` → Redeploy.
 6. Kolektor rozpoznaje token sam: `EAA…` = Unified (graph.facebook.com, konto z `/me/assigned_instagram_accounts` albo `IG_USER_ID`), `IG…` = starszy Instagram Login (graph.instagram.com, token 60 dni odświeżany automatycznie co `IG_REFRESH_DAYS`). `IG_API=facebook|instagram` wymusza tryb.
 7. Dane: obserwujący, posty (polubienia, komentarze, wyświetlenia i udostępnienia z insights), komentarze w Aktywności, wyświetlenia konta od północy. Część metryk Meta ukrywa przy małej liczbie obserwujących.
+
+### TikTok
+1. developers.tiktok.com → **Manage apps → Connect an app**, platforma Web, adres `https://hq.portresgame.com`.
+2. Włącz **Sandbox** (bez App Review). Dodaj produkty **Login Kit** (Redirect URI: `https://hq.portresgame.com/connect/tiktok/callback`) i **Display API**; zakresy `user.info.basic`, `user.info.profile`, `user.info.stats`, `video.list`. **Apply changes**.
+3. Sandbox → **Target users → Add account** → konto portresgame.
+4. Skopiuj **Client key** i **Client secret** sandboxa → Coolify `TT_CLIENT_KEY`, `TT_CLIENT_SECRET` → Redeploy.
+5. W HQ kliknij **Połącz TikTok** w nagłówku (albo wejdź na `/connect/tiktok`), zaloguj się jako portresgame i zatwierdź. Tokeny trafiają do bazy; access token (24 h) odświeża się sam, połączenie trzeba odnowić raz na rok (HQ ostrzeże 14 dni wcześniej). Inne konto niż wcześniej jest odrzucane.
+6. Dane: obserwujący, filmy (wyświetlenia, polubienia, komentarze, udostępnienia), przyrosty dnia z sum filmów. Komentarzy Display API nie udostępnia.
 
 ## Etapy
 

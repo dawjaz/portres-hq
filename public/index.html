@@ -875,6 +875,16 @@ async function init() {
     info.title = META.errors.map(e => e.platform + ": " + e.message).join("\n");
     info.style.color = "var(--down)";
   }
+  // TikTok: klucze są, ale konto jeszcze niepołączone → link do połączenia
+  const tt = (META.collectors || []).find(c => c.platform === "tt");
+  const info = document.getElementById("syncInfo");
+  info.querySelector(".connect")?.remove();
+  if (tt && !tt.configured && tt.missing.length === 1 && /połączenie/.test(tt.missing[0])) {
+    const a = el("a", "connect", " · Połącz TikTok");
+    a.href = "/connect/tiktok";
+    a.style.fontWeight = "600";
+    info.append(a);
+  }
   updateBadge();
   route(false);
 }

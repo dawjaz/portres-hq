@@ -1,6 +1,7 @@
 // PorTres HQ: serwer HTTP bez zależności (node:http + node:sqlite).
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
 import { extname, join, normalize, sep } from "node:path";
 import { db, migrate, PLATFORMS } from "./db.js";
 import { ensureDemoFresh, clearDemo } from "./demo.js";
@@ -17,7 +18,7 @@ else if (clearDemo()) console.log("Usunięto dane przykładowe (DEMO_DATA wyłą
 
 // Kolektory w tle: 20 s po starcie, potem co COLLECT_EVERY_HOURS (domyślnie 6, 0 = wyłączone).
 const EVERY_H = Number(process.env.COLLECT_EVERY_HOURS ?? 6);
-const COLLECTORS = await collectorStatus();
+let COLLECTORS = await collectorStatus();
 console.log("Kolektory:", COLLECTORS.map(c => `${c.platform}=${c.configured ? "OK" : "brak " + c.missing.join(", ")}`).join("; ") || "brak");
 if (!DEMO && EVERY_H > 0) {
   const tick = () => runCollectors().catch(e => console.error("Kolektory:", e));
@@ -49,6 +50,37 @@ function readBody(req, limit = 4096) {
   });
 }
 const redirect = (res, to, extra = {}) => { res.writeHead(303, { Location: to, "Cache-Control": "no-store", ...SECURITY_HEADERS, ...extra }); res.end(); };
+
+const cookie = (req, name) => (req.headers.cookie || "").split(/;\s*/).map(c => c.split("=")).find(([k]) => k === name)?.[1];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const infoPage = (title, text) => `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:420px;margin:15vh auto;padding:0 20px;color:#1a1a1a}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}a{color:#7ab}}a{font-weight:600}</style></head>
+<body><h1 style="font-size:20px">${esc(title)}</h1><p>${esc(text)}</p><p><a href="/">← Wróć do HQ</a></p></body></html>`;
+
+// TikTok: połączenie konta przez Login Kit (OAuth). Wymaga zalogowania do HQ, jeśli logowanie jest włączone.
+async function tiktokConnect(req, res, url) {
+  const tt = await import("./collectors/tiktok.js");
+  const html = (status, title, text, extra) => send(res, status, infoPage(title, text), "text/html; charset=utf-8", extra);
+  if (!process.env.TT_CLIENT_KEY || !process.env.TT_CLIENT_SECRET) return html(400, "TikTok", "Brak TT_CLIENT_KEY lub TT_CLIENT_SECRET w zmiennych Coolify.");
+  const STATE_COOKIE = "hq_tt_state";
+  if (url.pathname === "/connect/tiktok") {
+    const state = randomBytes(16).toString("hex");
+    return redirect(res, tt.authorizeUrl(process.env, state), { "Set-Cookie": `${STATE_COOKIE}=${state}; Path=/connect/tiktok; Max-Age=600; HttpOnly; Secure; SameSite=Lax` });
+  }
+  const clear = { "Set-Cookie": `${STATE_COOKIE}=; Path=/connect/tiktok; Max-Age=0; HttpOnly; Secure; SameSite=Lax` };
+  if (url.searchParams.get("error")) return html(400, "TikTok: anulowano", `${url.searchParams.get("error")}: ${url.searchParams.get("error_description") || ""}`, clear);
+  const state = url.searchParams.get("state"), code = url.searchParams.get("code");
+  if (!code || !state || state !== cookie(req, STATE_COOKIE)) return html(400, "TikTok: błąd", "Nieprawidłowy lub przeterminowany link. Zacznij jeszcze raz od /connect/tiktok.", clear);
+  try {
+    const r = await tt.connect(process.env, code);
+    COLLECTORS = await collectorStatus();
+    if (!DEMO) runCollectors().catch(e => console.error("Kolektory:", e));
+    console.log("TikTok połączony, zakresy:", r.scope);
+    return html(200, "TikTok połączony ✔", `Zakresy: ${r.scope || "?"}. Pierwsze dane pojawią się w HQ za chwilę.`, clear);
+  } catch (e) {
+    return html(400, "TikTok: błąd", e.message, clear);
+  }
+}
 
 const clampDays = v => Math.min(400, Math.max(1, Number.parseInt(v, 10) || 90));
 const sinceDay = days => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw" }).format(new Date(Date.now() - (days - 1) * 86400000));
@@ -93,6 +125,7 @@ const server = createServer(async (req, res) => {
       return redirect(res, "/login");
     }
 
+    if (url.pathname === "/connect/tiktok" || url.pathname === "/connect/tiktok/callback") return await tiktokConnect(req, res, url);
     if (url.pathname.startsWith("/api/")) {
       if (DEMO) ensureDemoFresh();
       const m = url.pathname.match(/^\/api\/activity\/([^/]+)\/seen$/);
