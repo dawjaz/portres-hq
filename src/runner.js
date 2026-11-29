@@ -13,9 +13,11 @@
 //       raw: { ... }                                 // zapisywane w raw_snapshots
 //     };
 //   }
-// ctx: { now, dayStart, lastRawBefore(ts), firstRawSince(ts) } — poprzednie odczyty tego serwisu (raw).
+// ctx: { now, dayStart, lastRawBefore(ts), firstRawSince(ts), getState(), setState(obj) }
+//   lastRawBefore/firstRawSince — poprzednie odczyty tego serwisu (raw);
+//   getState/setState — trwały stan kolektora w bazie (np. odświeżony token), JSON.
 import { readdirSync } from "node:fs";
-import { db, warsawDay, warsawDayStart } from "./db.js";
+import { db, warsawDay, warsawDayStart, getMeta, setMeta } from "./db.js";
 
 let running = false;
 
@@ -70,6 +72,8 @@ function makeCtx(platform, now) {
     dayStart: warsawDayStart(now),
     lastRawBefore: ts => parse(db.prepare("SELECT ts, payload FROM raw_snapshots WHERE platform = ? AND ts < ? ORDER BY ts DESC LIMIT 1").get(platform, ts)),
     firstRawSince: ts => parse(db.prepare("SELECT ts, payload FROM raw_snapshots WHERE platform = ? AND ts >= ? ORDER BY ts ASC LIMIT 1").get(platform, ts)),
+    getState: () => { try { return JSON.parse(getMeta("state:" + platform) || "{}"); } catch { return {}; } },
+    setState: obj => setMeta("state:" + platform, JSON.stringify(obj)),
   };
 }
 

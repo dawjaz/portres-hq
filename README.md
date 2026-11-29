@@ -43,6 +43,9 @@ Dockerfile               obraz dla Coolify
 | `YT_API_KEY` | | klucz YouTube Data API v3 (ograniczony do tego API i IP serwera) |
 | `YT_HANDLE` lub `YT_CHANNEL_ID` | | kanał, np. `@portresgame` albo `UC...` |
 | `YT_MAX_VIDEOS` | `200` | ile ostatnich filmów odczytywać |
+| `IG_ACCESS_TOKEN` | | token Instagrama z panelu Meta (Generate token); HQ sam go przedłuża |
+| `IG_REFRESH_DAYS` | `3` | co ile dni odświeżać token |
+| `IG_MAX_MEDIA` / `IG_INSIGHTS_MEDIA` / `IG_COMMENTS_MEDIA` | `50` / `25` / `10` | ile postów czytać / dla ilu pobierać wyświetlenia / spod ilu czytać komentarze |
 | `HQ_USER`, `HQ_PASSWORD` | (puste) | logowanie formularzem (`/login`), sesja w ciasteczku; bez nich HQ jest otwarte. Zmiana hasła wylogowuje wszystkie urządzenia |
 | `HQ_SESSION_DAYS` | `90` | jak długo urządzenie pozostaje zalogowane |
 | tokeny pozostałych serwisów | | Instagram, X, TikTok: kolejne kroki Etapu 3 (tylko w Coolify, nigdy w repo) |
@@ -77,6 +80,13 @@ Status i błędy: `/api/meta` oraz nagłówek HQ („Synchronizacja: …”, na 
 1. Google Cloud → projekt → włącz **YouTube Data API v3** → Credentials → **API key**; ogranicz klucz do tego API i do IP serwera `77.216.141.115`.
 2. Coolify → zmienne: `YT_API_KEY`, `YT_HANDLE=@portresgame`; **usuń `DEMO_DATA`** → Redeploy.
 3. Ograniczenia klucza (bez OAuth): liczba subskrybentów zaokrąglana przez YouTube do 3 cyfr znaczących; wyświetlenia dnia = przyrost łącznych wyświetleń kanału od północy; brak udostępnień. Historia zaczyna się od pierwszego odczytu (YouTube nie oddaje wstecznej historii subskrybentów).
+
+### Instagram
+1. Konto Instagram profesjonalne (Twórca lub Firma).
+2. developers.facebook.com → Create app → use case **Manage messaging & content on Instagram** → Customize → **API setup with Instagram login**; uprawnienia `instagram_business_basic`, `instagram_business_manage_insights`, `instagram_business_manage_comments`.
+3. **Generate access tokens → Add account** (konto portresgame) → **Generate token**. Token ważny 60 dni; HQ odświeża go co `IG_REFRESH_DAYS` dni i trzyma odświeżony w bazie. Nowy token wpisany w Coolify zastępuje zapisany.
+4. Coolify → `IG_ACCESS_TOKEN` → Redeploy. Aplikacja Meta może zostać w trybie deweloperskim.
+5. Dane: obserwujący, posty (polubienia, komentarze, wyświetlenia i udostępnienia z insights), komentarze w Aktywności, wyświetlenia konta od północy (`views`, `metric_type=total_value`). Część metryk Meta ukrywa przy małej liczbie obserwujących.
 
 ## Etapy
 
