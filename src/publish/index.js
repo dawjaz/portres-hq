@@ -34,6 +34,8 @@ export function startPublisher(env) {
 
 export async function serveMedia(req, res, url) {
   const [, , token, name] = url.pathname.split("/");
+  // Diagnostyka (bez tokenu w logu): kto pobiera media i z jakim skutkiem.
+  res.on("close", () => console.log(`[media] ${req.method} ${name} → ${res.statusCode}${res.writableFinished ? "" : " (przerwane)"} range=${req.headers.range || "-"} ua=${String(req.headers["user-agent"] || "-").slice(0, 120)}`));
   const rows = db.prepare("SELECT media FROM publish_jobs WHERE status IN ('approved','sending','submitted','check') OR (status = 'published' AND updated_at > ?)").all(Date.now() - 86400000);
   const m = token && rows.flatMap(r => JSON.parse(r.media)).find(a => a.token === token && encodeURIComponent(a.name) === name);
   const size = m && (req.method === "GET" || req.method === "HEAD") ? (await stat(mediaPath(m)).catch(() => null))?.size : null;

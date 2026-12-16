@@ -106,6 +106,8 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/healthz") return send(res, 200, "ok", "text/plain");
+    // Instagram czyta robots.txt przed pobraniem pliku: wolno tylko /m/.
+    if (url.pathname === "/robots.txt") return send(res, 200, "User-agent: *\nAllow: /m/\nDisallow: /\n", "text/plain; charset=utf-8");
     // Media dla Buffera: bez logowania, ale pod losowym adresem i tylko dla zatwierdzonych wpisów.
     if (url.pathname.startsWith("/m/")) return await serveMedia(req, res, url);
 
