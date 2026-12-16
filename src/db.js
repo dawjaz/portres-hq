@@ -78,6 +78,26 @@ const MIGRATIONS = [
 
   CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
   `,
+  `
+  -- Kolejka publikacji: jeden wiersz na wpis (folder w repo kolejki) i serwis.
+  CREATE TABLE publish_jobs (
+    entry       TEXT NOT NULL,           -- nazwa folderu, np. 2026-12-22-freeze
+    platform    TEXT NOT NULL,
+    due_at      INTEGER NOT NULL,        -- ms od epoki
+    title       TEXT,
+    text        TEXT NOT NULL,
+    media       TEXT NOT NULL,           -- JSON: [{name, sha, size, token}]
+    hash        TEXT NOT NULL,           -- zmiana treści cofa zatwierdzenie
+    status      TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft','approved','sending','submitted','published','error','check','missed')),
+    external_id TEXT,
+    url         TEXT,
+    error       TEXT,
+    updated_at  INTEGER NOT NULL,
+    PRIMARY KEY (entry, platform)
+  );
+  CREATE INDEX publish_due ON publish_jobs (status, due_at);
+  `,
 ];
 
 export function migrate() {

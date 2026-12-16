@@ -21,6 +21,35 @@ test/                    testy (npm test)
 Dockerfile               obraz dla Coolify
 ```
 
+## Publikacja (kolejka i kalendarz), `/queue`
+
+Wpisy leżą w **prywatnym** repo (to repo jest publiczne, więc nie trzymamy w nim treści ani mediów):
+
+```
+queue/2026-12-22-nazwa/post.json
+queue/2026-12-22-nazwa/klip.mp4
+```
+
+```json
+{ "date": "2026-12-22", "time": "18:00", "media": ["klip.mp4"],
+  "targets": { "ig": {"text": "..."}, "tt": {"text": "..."},
+               "yt": {"title": "...", "text": "..."}, "x": {"text": "..."} } }
+```
+
+HQ czyta repo co 10 min (albo przyciskiem). Nic nie wychodzi bez „Zatwierdź”; zmiana treści cofa zatwierdzenie.
+IG, TikTok i YouTube idą przez Buffer (10 min przed terminem), X bezpośrednio. Wpis spóźniony o ponad 3 h nie wychodzi sam,
+a niepewny wynik („sprawdź profil”) nie jest ponawiany automatycznie. Publikowanie wymaga `HQ_USER` i `HQ_PASSWORD`.
+
+| Zmienna | Opis |
+|---|---|
+| `QUEUE_REPO` | prywatne repo kolejki, np. `dawjaz/portres-social` (`QUEUE_BRANCH`, domyślnie `main`) |
+| `QUEUE_TOKEN` | GitHub fine-grained token tylko do tego repo, Contents: Read-only |
+| `BUFFER_API_KEY` | klucz API Buffera (kanały: Instagram, TikTok, YouTube) |
+| `X_*` | jak dla kolektora; Access Token musi mieć „Read and write” |
+| `NTFY_TOPIC` | powiadomienia na telefon przez aplikację ntfy (długa, losowa nazwa tematu) |
+| `PUBLIC_URL` | domyślnie `https://hq.portresgame.com`; stąd Buffer pobiera media (`/m/<losowy token>/...`) |
+| `QUEUE_DIR` | tylko lokalnie: katalog zamiast repo |
+
 ## API
 
 | Metoda | Ścieżka | Co zwraca |

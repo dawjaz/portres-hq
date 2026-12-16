@@ -6,6 +6,7 @@ import { extname, join, normalize, sep } from "node:path";
 import { db, migrate, PLATFORMS } from "./db.js";
 import { ensureDemoFresh, clearDemo } from "./demo.js";
 import { runCollectors, collectorStatus } from "./runner.js";
+import { startPublisher, handlePublish, serveMedia } from "./publish/index.js";
 import { AUTH_ENABLED, isLoggedIn, sessionCookie, logoutCookie, checkCredentials, clientIp, tooManyAttempts, recordFail, clearFails, loginPage } from "./auth.js";
 
 const PORT = Number(process.env.PORT || 3000);
@@ -25,6 +26,8 @@ if (!DEMO && EVERY_H > 0) {
   setTimeout(tick, 20000).unref();
   setInterval(tick, EVERY_H * 3600000).unref();
 }
+
+if (!DEMO) startPublisher(process.env);
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json" };
 const SECURITY_HEADERS = {
@@ -103,6 +106,8 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/healthz") return send(res, 200, "ok", "text/plain");
+    // Media dla Buffera: bez logowania, ale pod losowym adresem i tylko dla zatwierdzonych wpisów.
+    if (url.pathname.startsWith("/m/")) return await serveMedia(req, res, url);
 
     // Logowanie (formularz + ciasteczko sesji); wyłączone, gdy brak HQ_USER/HQ_PASSWORD.
     if (url.pathname === "/login") {
@@ -126,6 +131,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/connect/tiktok" || url.pathname === "/connect/tiktok/callback") return await tiktokConnect(req, res, url);
+    if (url.pathname === "/api/queue" || url.pathname.startsWith("/api/queue/")) return await handlePublish(req, res, url, { send, readBody, authEnabled: AUTH_ENABLED, demo: DEMO });
     if (url.pathname.startsWith("/api/")) {
       if (DEMO) ensureDemoFresh();
       const m = url.pathname.match(/^\/api\/activity\/([^/]+)\/seen$/);
@@ -138,7 +144,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed", "text/plain");
-    const rel = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname).replace(/^\/+/, "");
+    const rel = url.pathname === "/" ? "index.html" : url.pathname === "/queue" ? "queue.html" : decodeURIComponent(url.pathname).replace(/^\/+/, "");
     const file = normalize(join(PUBLIC_DIR, rel));
     if (!file.startsWith(PUBLIC_DIR.endsWith(sep) ? PUBLIC_DIR : PUBLIC_DIR + sep)) return send(res, 404, "Not found", "text/plain");
     try {
