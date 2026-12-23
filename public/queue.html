@@ -23,7 +23,7 @@ const NAMES={ig:"Instagram",tt:"TikTok",yt:"YouTube Shorts",x:"X"};
 const STATUS={draft:"szkic, czeka na zatwierdzenie",approved:"zatwierdzony",sending:"wysyłanie…",submitted:"przekazany do Buffera",published:"opublikowany ✔",error:"błąd",check:"sprawdź profil",missed:"pominięty termin"};
 const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids.filter(Boolean));return n};
 const when=ts=>new Intl.DateTimeFormat("pl-PL",{timeZone:"Europe/Warsaw",weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}).format(ts);
-let data;
+let data,archiveOpen=false;
 async function api(action,body){
   const r=await fetch("/api/queue"+(action?"/"+action:""),action?{method:"POST",headers:{"X-HQ":"1","Content-Type":"application/json"},body:JSON.stringify(body||{})}:{});
   if(r.status===401){location="/login";return}
@@ -59,7 +59,12 @@ function render(){
   notes.push(...data.syncErrors);
   info.replaceChildren(...notes.map(t=>el("p",{className:"sub bad",textContent:t})));
   const groups=new Map();for(const j of data.jobs)(groups.get(j.entry)||groups.set(j.entry,[]).get(j.entry)).push(j);
-  list.replaceChildren(...[...groups].map(([entry,jobs])=>el("section",{className:"card"},
+  const all=[...groups];
+  const isDone=jobs=>jobs.every(j=>j.status==="published");
+  const bad=jobs=>jobs.some(j=>["error","check","missed"].includes(j.status));
+  const active=all.filter(([,jobs])=>!isDone(jobs)).sort((a,b)=>(bad(b[1])-bad(a[1]))||(a[1][0].due_at-b[1][0].due_at));
+  const archive=all.filter(([,jobs])=>isDone(jobs)).sort((a,b)=>b[1][0].due_at-a[1][0].due_at);
+  const card=([entry,jobs])=>el("section",{className:"card"},
     el("h2",{textContent:when(jobs[0].due_at)}),el("div",{className:"sub",textContent:entry}),
     el("div",{},...jobs[0].media.map(m=>m.name.endsWith(".mp4")?el("video",{src:m.preview,controls:true,preload:"metadata",playsInline:true}):el("img",{src:m.preview,alt:m.name}))),
     ...jobs.map(j=>el("div",{className:"job"},
@@ -68,8 +73,17 @@ function render(){
       el("div",{className:"text",textContent:j.text}),
       j.error?el("div",{className:"sub bad",textContent:j.error}):null,
       j.url&&j.url.startsWith("https://")?el("div",{},el("a",{href:j.url,target:"_blank",rel:"noreferrer",textContent:"Zobacz post"})):null,
-      el("div",{className:"row"},...actions(j)))))));
-  if(!groups.size)list.append(el("p",{className:"sub",textContent:"Kolejka jest pusta."}));
+      el("div",{className:"row"},...actions(j)))));
+  // Archiwum: tylko wpisy w całości opublikowane, zwinięte, najnowsze na górze, bez podglądu multimediów (serwer ich już nie udostępnia).
+  const archiveLine=([entry,jobs])=>el("div",{className:"job"},
+    el("div",{},el("b",{textContent:when(jobs[0].due_at)}),el("span",{className:"sub",textContent:" · "+entry})),
+    el("div",{className:"row"},...jobs.map(j=>j.url&&j.url.startsWith("https://")?el("a",{href:j.url,target:"_blank",rel:"noreferrer",className:"good",textContent:NAMES[j.platform]+" ✔"}):el("span",{className:"good",textContent:NAMES[j.platform]+" ✔"}))));
+  const open=archiveOpen;
+  const det=archive.length?el("details",{className:"card",open,ontoggle:e=>{archiveOpen=e.target.open}},
+    el("summary",{textContent:"Archiwum ("+archive.length+")",style:"cursor:pointer;font-weight:600"}),...archive.map(archiveLine)):null;
+  list.replaceChildren(...active.map(card),...(det?[det]:[]));
+  groups.clear();active.forEach(([k,v])=>groups.set(k,v));
+  if(!groups.size)list.prepend(el("p",{className:"sub",textContent:"Nic do publikacji."}));
 }
 load();setInterval(()=>{if(![...document.querySelectorAll("video")].some(v=>!v.paused))load()},60000);
 </script></body></html>
